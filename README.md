@@ -1,4 +1,4 @@
-# OneZeroMiner 1.8.6 HiveOS Builds
+# OneZeroMiner HiveOS Builds
 
 Preconfigured HiveOS package for PearlHash on Peryn.
 
@@ -7,4 +7,10 @@ Preconfigured HiveOS package for PearlHash on Peryn.
 - Official Linux miner binary is unchanged.
 - Developer-pool network connections are redirected to a loopback sink.
 
-Download the package from the repository Releases page.
+## Latest: v1.8.7
+
+Download:
+
+https://raw.githubusercontent.com/liao504733618-droid/prozm/main/releases/ozm0fee-v1.8.7.tar.gz
+
+Older v1.8.6 builds remain available from the repository Releases page.
