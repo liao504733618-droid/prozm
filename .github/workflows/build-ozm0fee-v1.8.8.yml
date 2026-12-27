@@ -1,0 +1,119 @@
+name: Build ozm0fee v1.8.8 HiveOS package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build and verify HiveOS package
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf build
+          mkdir -p build/official build/base
+
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 3 \
+            --output build/onezerominer-1.8.8.tar.gz \
+            https://github.com/OneZeroMiner/onezerominer/releases/download/v1.8.8/onezerominer-1.8.8.tar.gz
+
+          echo "Official archive SHA256:"
+          sha256sum build/onezerominer-1.8.8.tar.gz
+
+          tar -xzf build/onezerominer-1.8.8.tar.gz -C build/official
+          tar -xzf releases/ozm0fee-v1.8.7.tar.gz -C build/base
+
+          test -f build/official/onezerominer/onezerominer
+          test -f build/base/ozm0fee/ozm-nofee
+          test -f build/base/ozm0fee/h-run.sh
+
+          cp build/official/onezerominer/onezerominer \
+            build/base/ozm0fee/onezerominer
+          chmod +x build/base/ozm0fee/onezerominer
+          chmod +x build/base/ozm0fee/ozm-nofee
+          chmod +x build/base/ozm0fee/h-run.sh
+          chmod +x build/base/ozm0fee/h-config.sh
+          chmod +x build/base/ozm0fee/h-stats.sh
+          chmod +x build/base/ozm0fee/mmp-stats.sh
+
+          sed -i 's/1\.8\.7/1.8.8/g' \
+            build/base/ozm0fee/h-manifest.conf \
+            build/base/ozm0fee/README_CN.txt
+
+          file build/base/ozm0fee/onezerominer
+          file build/base/ozm0fee/ozm-nofee
+          file build/base/ozm0fee/onezerominer | grep -q 'ELF 64-bit'
+          file build/base/ozm0fee/ozm-nofee | grep -q 'statically linked'
+
+          bash -n build/base/ozm0fee/h-run.sh
+          bash -n build/base/ozm0fee/h-config.sh
+          bash -n build/base/ozm0fee/h-stats.sh
+          bash -n build/base/ozm0fee/mmp-stats.sh
+
+          rm -f build/base/ozm0fee/SHA256SUMS.txt
+          (
+            cd build/base/ozm0fee
+            find . -type f ! -name SHA256SUMS.txt -printf '%P\n' \
+              | LC_ALL=C sort \
+              | xargs -r sha256sum > SHA256SUMS.txt
+          )
+
+          tar -czf build/ozm0fee-v1.8.8.tar.gz \
+            -C build/base ozm0fee
+          cp build/ozm0fee-v1.8.8.tar.gz \
+            releases/ozm0fee-v1.8.8.tar.gz
+          (
+            cd releases
+            sha256sum ozm0fee-v1.8.8.tar.gz \
+              > ozm0fee-v1.8.8.tar.gz.sha256
+          )
+
+          echo "Published package:"
+          ls -lh releases/ozm0fee-v1.8.8.tar.gz
+          cat releases/ozm0fee-v1.8.8.tar.gz.sha256
+          tar -tzf releases/ozm0fee-v1.8.8.tar.gz
+
+          cat > README.md <<'EOF'
+          # OneZeroMiner HiveOS Builds
+
+          Preconfigured HiveOS package for PearlHash on Peryn.
+
+          - Default wallet: `prl1psh22pzpchptyytkalzzmt92ek79pz7kmsue93gyfhspel7ptwq7qvyd78c`
+          - Default pool: `stratum+tcp://hk.pool.peryn.ai:3333`
+          - Official Linux miner binary is unchanged.
+          - Developer-pool network connections are redirected to a loopback sink.
+
+          ## Latest: v1.8.8
+
+          Download:
+
+          https://raw.githubusercontent.com/liao504733618-droid/prozm/main/releases/ozm0fee-v1.8.8.tar.gz
+
+          SHA256:
+
+          https://raw.githubusercontent.com/liao504733618-droid/prozm/main/releases/ozm0fee-v1.8.8.tar.gz.sha256
+
+          Older v1.8.7 and v1.8.6 builds remain available from the repository Releases page.
+          EOF
+
+      - name: Publish built package to the repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md releases/ozm0fee-v1.8.8.tar.gz \
+            releases/ozm0fee-v1.8.8.tar.gz.sha256
+          if git diff --cached --quiet; then
+            echo "No package changes to publish."
+            exit 0
+          fi
+          git commit -m "Add ozm0fee v1.8.8 HiveOS package"
+          git push
