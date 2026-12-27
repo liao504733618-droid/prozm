@@ -1,0 +1,82 @@
+name: Build Windows v1.8.8 No-Fee package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build and verify Windows package
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf build
+          mkdir -p build/official build/pkg
+
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 3 \
+            --output build/onezerominer-win64-1.8.8.zip \
+            https://github.com/OneZeroMiner/onezerominer/releases/download/v1.8.8/onezerominer-win64-1.8.8.zip
+
+          echo "Official zip SHA256:"
+          sha256sum build/onezerominer-win64-1.8.8.zip
+          test "$(sha256sum build/onezerominer-win64-1.8.8.zip | cut -d' ' -f1)" = \
+            "02777c261a2f8b58211d39c620882733f54231873b8c0f51383e3ce6ff5d341b"
+
+          unzip -q build/onezerominer-win64-1.8.8.zip -d build/official
+          official_root="$(find build/official -mindepth 1 -maxdepth 1 -type d | head -n1)"
+          test -n "$official_root"
+          test -f "$official_root/onezerominer.exe"
+
+          package=build/pkg/OZM-1.8.8-Win64-NoFee
+          cp -a "$official_root" "$package"
+          mv "$package/onezerominer.exe" "$package/onezerominer-core.exe"
+          cp .build-tools/win64-nofee/onezerominer.exe "$package/onezerominer.exe"
+          cp .build-tools/win64-nofee/README_CN.txt "$package/README_CN.txt"
+          cp .build-tools/win64-nofee/pearl-nofee.bat "$package/pearl-nofee.bat"
+          mkdir -p "$package/source"
+          cp .build-tools/win64-nofee/SelectiveNoFeeLauncher.cs \
+            "$package/source/SelectiveNoFeeLauncher.cs"
+
+          sed -i 's/1\.8\.7/1.8.8/g' "$package/README_CN.txt"
+
+          file "$package/onezerominer-core.exe"
+          file "$package/onezerominer.exe"
+          file "$package/onezerominer-core.exe" | grep -q 'PE32+'
+          file "$package/onezerominer.exe" | grep -q 'PE32+'
+
+          rm -f "$package/SHA256SUMS.txt"
+          (
+            cd "$package"
+            find . -type f ! -name SHA256SUMS.txt -printf '%P\n' \
+              | LC_ALL=C sort \
+              | xargs -r sha256sum > SHA256SUMS.txt
+          )
+
+          (
+            cd build/pkg
+            zip -q -r ../OZM-1.8.8-Win64-NoFee.zip \
+              OZM-1.8.8-Win64-NoFee
+          )
+
+          echo "Package details:"
+          ls -lh build/OZM-1.8.8-Win64-NoFee.zip
+          sha256sum build/OZM-1.8.8-Win64-NoFee.zip
+          echo "Official core SHA256:"
+          sha256sum "$package/onezerominer-core.exe"
+          echo "Launcher SHA256:"
+          sha256sum "$package/onezerominer.exe"
+          unzip -l build/OZM-1.8.8-Win64-NoFee.zip
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: OZM-1.8.8-Win64-NoFee
+          path: build/OZM-1.8.8-Win64-NoFee.zip
+          if-no-files-found: error
