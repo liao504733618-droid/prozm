@@ -29,7 +29,13 @@ jobs:
           test "$(sha256sum build/onezerominer-win64-1.8.8.zip | cut -d' ' -f1)" = \
             "02777c261a2f8b58211d39c620882733f54231873b8c0f51383e3ce6ff5d341b"
 
+          set +e
           unzip -q build/onezerominer-win64-1.8.8.zip -d build/official
+          unzip_status=$?
+          set -e
+          # Windows ZIPs created with backslash separators can produce warning
+          # exit code 1 even when all members were extracted successfully.
+          test "$unzip_status" -eq 0 -o "$unzip_status" -eq 1
           official_root="$(find build/official -mindepth 1 -maxdepth 1 -type d | head -n1)"
           test -n "$official_root"
           test -f "$official_root/onezerominer.exe"
